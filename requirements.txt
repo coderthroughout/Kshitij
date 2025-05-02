@@ -1,0 +1,7 @@
+fastapi
+uvicorn[standard]
+requests
+python-dotenv
+elevenlabs
+azure-ai-inference
+websocket-client
