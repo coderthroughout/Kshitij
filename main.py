@@ -22,7 +22,7 @@ app = FastAPI(title="Speech-to-Speech AI Agent API")
 # CORS configuration to allow calls from frontend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[os.getenv("FRONTEND_URL", "http://localhost:3000")],
+    allow_origins=[os.getenv("FRONTEND_URL", "http://localhost:3001")],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -85,22 +85,26 @@ async def send_audio(conversation_id: str, audio: UploadFile = File(...)):
     agent_response = generate_response(transcription, [item.dict() for item in transcripts[conversation_id]])
     agent_timestamp = datetime.datetime.utcnow().isoformat()
     transcripts[conversation_id].append(TranscriptItem(speaker="agent", text=agent_response, timestamp=agent_timestamp))
-    # synthesize TTS audio
+    
+    # Generate unique filename for this response using timestamp
+    timestamp = int(datetime.datetime.utcnow().timestamp())
     audio_bytes = synthesize_speech(agent_response)
     audio_dir = os.path.join("audio_responses", conversation_id)
     os.makedirs(audio_dir, exist_ok=True)
-    file_path = os.path.join(audio_dir, "response.wav")
+    filename = f"response_{timestamp}.wav"
+    file_path = os.path.join(audio_dir, filename)
     with open(file_path, "wb") as f:
         f.write(audio_bytes)
-    audio_url = f"/conversations/{conversation_id}/audio/response.wav"
+    audio_url = f"/conversations/{conversation_id}/audio/{filename}"
+    
     # update conversation status
     conversations[conversation_id]["status"] = "completed"
     conversations[conversation_id]["end_time"] = datetime.datetime.utcnow().isoformat()
     return AudioResponse(status="completed", message=agent_response, audio_url=audio_url)
 
-@app.get("/conversations/{conversation_id}/audio/response.wav")
-async def get_audio_response(conversation_id: str):
-    file_path = os.path.join("audio_responses", conversation_id, "response.wav")
+@app.get("/conversations/{conversation_id}/audio/{filename}")
+async def get_audio_response(conversation_id: str, filename: str):
+    file_path = os.path.join("audio_responses", conversation_id, filename)
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="Audio response not found")
     return FileResponse(file_path, media_type="audio/wav")
